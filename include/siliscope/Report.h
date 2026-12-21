@@ -36,6 +36,8 @@ public:
   void emitSite(const DiagSite &site, const char *id, const char *msg);
 
   unsigned count() const { return findings; }
+  // Printed findings, or a process finding that `--errors` left out of the list.
+  bool failed() const { return findings != 0 || build_findings != 0; }
   void printSummary() const;
   bool allows(const char *id, const char *name) const;
 
@@ -90,6 +92,7 @@ private:
   unsigned omitted = 0;
   unsigned input_findings = 0;
   unsigned input_errors = 0;
+  unsigned build_findings = 0;
   bool filter_active = false;
   bool baseline_active = false;
   bool only_inputs = false;

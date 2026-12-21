@@ -577,5 +577,5 @@ int runFrontend(const FrontendOptions &opt) {
   if (parse_rc != 0) {
     return parse_rc;
   }
-  return reporter.count() ? 1 : 0;
+  return reporter.failed() ? 1 : 0;
 }

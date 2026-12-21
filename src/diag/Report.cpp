@@ -152,6 +152,7 @@ bool summaryLine(llvm::StringRef line) {
                                           "baseline-missing: ",
                                           "inputs: ",
                                           "input-errors: ",
+                                          "build: ",
                                           "omitted: "};
   for (const llvm::StringRef key : kKeys) {
     if (!line.starts_with(key)) {
@@ -466,19 +467,28 @@ void Reporter::emitSite(const DiagSite &site, const char *id, const char *msg) {
     ++suppressed;
     return;
   }
-  // A named source is the project file for this run. Severity `error` is the
-  // catalog's error. `--inputs` and `--errors` only choose the printed view,
-  // so a finding they leave out is `omitted`, not `suppressed`.
+  // A named source is the project file for this run. `--errors` prints a
+  // catalog error that is not kind `process`, and a review note in a named
+  // source. A process finding stays in the full report and in `build:`.
+  // What the view leaves out is `omitted`, not `suppressed`.
   const bool named = isInput(key.file);
   const bool error = severity != nullptr && llvm::StringRef(severity) == "error";
-  if ((only_inputs && !named) || (only_errors && !error)) {
+  const char *kind = profile->kindOf(id);
+  const bool process = kind != nullptr && llvm::StringRef(kind) == "process";
+  const bool review = kind != nullptr && llvm::StringRef(kind) == "review";
+  if (process) {
+    ++build_findings;
+  }
+  const bool codeError = error && !process;
+  const bool hide = (only_inputs && !named) || (only_errors && !codeError && !(named && review));
+  if (hide) {
     ++omitted;
     return;
   }
   ++findings;
   if (named) {
     ++input_findings;
-    if (error) {
+    if (codeError) {
       ++input_errors;
     }
   }
@@ -501,6 +511,7 @@ void Reporter::printSummary() const {
   llvm::outs() << "findings: " << findings << "\n";
   llvm::outs() << "inputs: " << input_findings << "\n";
   llvm::outs() << "input-errors: " << input_errors << "\n";
+  llvm::outs() << "build: " << build_findings << "\n";
   if (filter_active) {
     llvm::outs() << "suppressed: " << suppressed << "\n";
   }

@@ -30,7 +30,7 @@ void print_usage(std::FILE *out) {
              "                         drop one rule under that directory\n"
              "  --baseline <report>    drop findings already listed in a saved report\n"
              "  --inputs               print findings only in the named sources\n"
-             "  --errors               print findings only at severity error\n"
+             "  --errors               print code errors, plus review notes in named sources\n"
              "  --list                 enabled rules, and which have a checker\n"
              "  --probe                print AST probe (functions, interrupt, packed)\n"
              "  --version              print version and frontend status\n"

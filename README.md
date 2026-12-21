@@ -110,16 +110,21 @@ because of a vendor name.
 
 `--inputs` prints a finding only when its file is a source named on the
 command line. An included header is not that file. `task.cpp` still does not
-match `can_task.cpp`. `--errors` prints a finding only when the catalog
-severity is `error`. A warning, an advisory, and a style note stay out. The
-two flags combine. A finding left out by either flag is `omitted:`. The exit
-status follows the findings that were printed. A parse error still fails the
-run.
+match `can_task.cpp`. `--errors` prints a catalog error whose kind is not
+`process`, and a review note whose file is one of those named sources. A
+warning, an advisory, or a style note in any other file stays out. A process
+finding is the build policy: it stays in a full report, and `--errors` does
+not print it. The two flags combine. A finding left out by either flag is
+`omitted:`. The exit status follows the findings that were printed, and it
+also follows a process finding that was not suppressed. A parse error still
+fails the run.
 
-Every run prints `inputs:` and `input-errors:` after `findings:`. `inputs:`
-is how many printed findings sit in the named sources. `input-errors:` is how
-many of those have severity `error`. A header the command line did not name
-is not an input.
+Every run prints `inputs:`, `input-errors:`, and `build:` after `findings:`.
+`inputs:` is how many printed findings sit in the named sources.
+`input-errors:` is how many of those are catalog errors of a kind other than
+`process`. `build:` is how many process findings were not suppressed, whether
+or not `--errors` printed them. A header the command line did not name is not
+an input.
 
 `python3 tools/diff_report.py previous.txt current.txt` prints diagnostics
 that appeared or disappeared. Summary lines are not findings. The exit status
@@ -267,6 +272,9 @@ Live checkers (see `src/catalog/Registry.cpp` and `just test`):
   idiom, `for (;;)` stays the superloop, and `if constexpr` is a compile-time
   branch), the address of an automatic
   returned or stored past its lifetime, and a loop with no iteration cap.
+  That message names the call that keeps the loop going, preferring one whose
+  name says delay, sleep, wait, yield, or pend, and otherwise names the
+  variable the condition tests. A loop with neither keeps the short message.
   A proven null, an uninitialized address, and a constant index follow a
   direct call when that callee's body is in the run. A missing body, a call
   through a pointer, and a cycle stay opaque

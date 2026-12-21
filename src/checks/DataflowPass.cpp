@@ -318,6 +318,122 @@ bool capped(const Stmt *loop, ASTContext &ctx) {
   return always && !exitsLoop(body, false);
 }
 
+bool containsFold(const std::string &name, const char *word) {
+  const size_t n = std::char_traits<char>::length(word);
+  if (n == 0 || name.size() < n) {
+    return false;
+  }
+  for (size_t i = 0; i + n <= name.size(); ++i) {
+    bool match = true;
+    for (size_t j = 0; j < n; ++j) {
+      const unsigned char a = static_cast<unsigned char>(name[i + j]);
+      const unsigned char b = static_cast<unsigned char>(word[j]);
+      if (std::tolower(a) != std::tolower(b)) {
+        match = false;
+        break;
+      }
+    }
+    if (match) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A delay or a wait is what keeps an uncapped loop alive. The words are
+// English, not a vendor API list.
+bool waitCall(const std::string &name) {
+  return containsFold(name, "delay") || containsFold(name, "sleep") || containsFold(name, "wait") ||
+         containsFold(name, "yield") || containsFold(name, "pend");
+}
+
+struct Hold {
+  std::string call;
+  bool wait = false;
+  bool have = false;
+  std::string var;
+};
+
+void noteCall(Hold &hold, const std::string &name) {
+  if (name.empty()) {
+    return;
+  }
+  const bool wait = waitCall(name);
+  if (!hold.have || (wait && !hold.wait)) {
+    hold.call = name;
+    hold.wait = wait;
+    hold.have = true;
+  }
+}
+
+std::string directCallee(const clang::CallExpr *call) {
+  if (!call || llvm::isa<clang::CXXOperatorCallExpr>(call)) {
+    return {};
+  }
+  const FunctionDecl *fd = call->getDirectCallee();
+  if (!fd || !fd->getDeclName().isIdentifier() || fd->isOverloadedOperator()) {
+    return {};
+  }
+  return fd->getName().str();
+}
+
+// Nested loops are their own finding. `vars` records the condition's first
+// variable, which is the flag a spin is testing.
+void scanHold(const Stmt *s, Hold &hold, bool vars) {
+  if (!s || llvm::isa<LambdaExpr>(s)) {
+    return;
+  }
+  if (llvm::isa<WhileStmt>(s) || llvm::isa<DoStmt>(s) || llvm::isa<ForStmt>(s) ||
+      llvm::isa<CXXForRangeStmt>(s)) {
+    return;
+  }
+  if (const auto *call = llvm::dyn_cast<clang::CallExpr>(s)) {
+    noteCall(hold, directCallee(call));
+  }
+  if (vars && hold.var.empty()) {
+    if (const auto *dr = llvm::dyn_cast<DeclRefExpr>(s)) {
+      if (const auto *vd = llvm::dyn_cast<VarDecl>(dr->getDecl())) {
+        if (vd->getDeclName().isIdentifier()) {
+          hold.var = vd->getName().str();
+        }
+      }
+    }
+  }
+  for (const Stmt *c : s->children()) {
+    scanHold(c, hold, vars);
+  }
+}
+
+std::string loopMessage(const Stmt *loop) {
+  const Expr *cond = nullptr;
+  const Stmt *body = nullptr;
+  const Stmt *inc = nullptr;
+  if (const auto *w = llvm::dyn_cast<WhileStmt>(loop)) {
+    cond = w->getCond();
+    body = w->getBody();
+  } else if (const auto *d = llvm::dyn_cast<DoStmt>(loop)) {
+    cond = d->getCond();
+    body = d->getBody();
+  } else if (const auto *f = llvm::dyn_cast<ForStmt>(loop)) {
+    cond = f->getCond();
+    body = f->getBody();
+    inc = f->getInc();
+  }
+  Hold hold;
+  scanHold(cond, hold, true);
+  scanHold(body, hold, false);
+  scanHold(inc, hold, false);
+  std::string msg = "loop has no iteration cap";
+  if (hold.have) {
+    msg += "; it calls ";
+    msg += hold.call;
+  } else if (!hold.var.empty()) {
+    msg += "; it tests ";
+    msg += hold.var;
+  }
+  return msg;
+}
+
 SourceLocation loopLoc(const Stmt *s) {
   if (const auto *w = llvm::dyn_cast<WhileStmt>(s)) {
     return w->getWhileLoc();
@@ -337,7 +453,8 @@ void walkLoops(const Stmt *s, ASTContext &ctx, Reporter &reporter, const SourceM
   }
   if (llvm::isa<WhileStmt>(s) || llvm::isa<DoStmt>(s) || llvm::isa<ForStmt>(s)) {
     if (!capped(s, ctx)) {
-      reporter.emit(sm, loopLoc(s), kLoop, "loop has no iteration cap");
+      const std::string msg = loopMessage(s);
+      reporter.emit(sm, loopLoc(s), kLoop, msg.c_str());
     }
   }
   for (const Stmt *c : s->children()) {

@@ -668,13 +668,13 @@ class Runner:
             left = Path(tmp) / "left.txt"
             right = Path(tmp) / "right.txt"
             left.write_text(
-                "findings: 0\ninputs: 0\ninput-errors: 0\n"
+                "findings: 0\ninputs: 0\ninput-errors: 0\nbuild: 0\n"
                 "suppressed: 2\nomitted: 3\nbaseline-missing: 1\nno-checker: 7\n",
                 encoding="utf-8",
             )
             right.write_text(
                 "foo.c:1:1: warning: do not use goto [ss.ctrl.no-goto]\n"
-                "findings: 1\ninputs: 1\ninput-errors: 0\n"
+                "findings: 1\ninputs: 1\ninput-errors: 0\nbuild: 1\n"
                 "suppressed: 0\nomitted: 4\nbaseline-missing: 0\nno-checker: 7\n",
                 encoding="utf-8",
             )
@@ -739,6 +739,45 @@ class Runner:
                 f"errors rc={rc_err}\n{header_err}\n{herr}",
             )
 
+            bound = "tests/lit/checks/ss.ctrl.loop-bound/bad.c"
+            rc, loops, err = self.invoke([*base, bound])
+            self.check(
+                "an uncapped loop names the call or the flag",
+                rc != 0
+                and "it tests ready" in loops
+                and "it calls delay_ms" in loops
+                and "loop has no iteration cap [ss.ctrl.loop-bound]" in loops,
+                f"rc={rc}\n{loops}\n{err}",
+            )
+
+            race_h = Path(tmp) / "race.h"
+            race_c = Path(tmp) / "race.c"
+            race_h.write_text(
+                "static volatile int shared;\nstatic void bump(void) { shared++; }\n",
+                encoding="utf-8",
+            )
+            race_c.write_text(
+                '#include "race.h"\nint main(void) { bump(); return 0; }\n',
+                encoding="utf-8",
+            )
+            rc, raced, err = self.invoke([*base, str(race_c)])
+            rc_hide, hidden, herr = self.invoke([*base, "--errors", str(race_c)])
+            rc_show, shown, serr = self.invoke([*base, "--errors", str(race_c), str(race_h)])
+            self.check(
+                "errors keeps a review note only in a named source",
+                rc != 0
+                and "race.h:" in raced
+                and "[ss.conc.no-volatile-mutex]" in raced
+                and field(raced, "inputs") == 0
+                and "[ss.conc.no-volatile-mutex]" not in hidden
+                and findings_of(hidden) == 0
+                and rc_show != 0
+                and "[ss.conc.no-volatile-mutex]" in shown,
+                f"full rc={rc}\n{raced}\n{err}\n"
+                f"hide rc={rc_hide}\n{hidden}\n{herr}\n"
+                f"show rc={rc_show}\n{shown}\n{serr}",
+            )
+
 
     def check_process(self) -> None:
         src = "static int tick(void) { return 0; }\nint main(void) { return tick(); }\n"
@@ -784,6 +823,28 @@ class Runner:
                 "a build without the warning set is reported",
                 "[ss.proc.all-warnings]" in out and "[ss.proc.static-analysis]" not in out,
                 f"rc={rc}\n{out}\n{err}",
+            )
+            rc, view, view_err = self.invoke(
+                [
+                    "--ruleset-dir",
+                    "ruleset",
+                    "--profile",
+                    "embedded-c",
+                    "--target",
+                    "arm-none-eabi",
+                    "--errors",
+                    "-p",
+                    str(db),
+                    str(tu),
+                ]
+            )
+            self.check(
+                "errors leaves the build policy in build",
+                rc != 0
+                and "[ss.proc.all-warnings]" not in view
+                and "\nbuild: 1\n" in view
+                and findings_of(view) == 0,
+                f"rc={rc}\n{view}\n{view_err}",
             )
             rc, out, err = run(src, good)
             self.check(

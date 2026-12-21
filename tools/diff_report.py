@@ -8,9 +8,10 @@ whole diagnostic, so a moved column or a rewritten message shows up.
 
   python3 tools/diff_report.py previous.txt current.txt
 
-Summary lines (``findings:``, ``inputs:``, ``input-errors:``, ``no-checker:``,
-``suppressed:``, ``omitted:``, and ``baseline-missing:``) are not themselves
-findings. ``findings:`` is checked against the parsed diagnostics. The exit
+Summary lines (``findings:``, ``inputs:``, ``input-errors:``, ``build:``,
+``no-checker:``, ``suppressed:``, ``omitted:``, and ``baseline-missing:``)
+are not themselves findings. ``findings:`` is checked against the parsed
+diagnostics. The exit
 status is 0 when both logs parse, including when the delta is not zero.
 """
 
@@ -32,6 +33,7 @@ SUPPRESSED = re.compile(r"^suppressed: (\d+)\s*$")
 BASELINE_MISSING = re.compile(r"^baseline-missing: (\d+)\s*$")
 INPUTS = re.compile(r"^inputs: (\d+)\s*$")
 INPUT_ERRORS = re.compile(r"^input-errors: (\d+)\s*$")
+BUILD = re.compile(r"^build: (\d+)\s*$")
 OMITTED = re.compile(r"^omitted: (\d+)\s*$")
 
 SAMPLES = 4
@@ -66,6 +68,7 @@ class Report:
                 or BASELINE_MISSING.fullmatch(line)
                 or INPUTS.fullmatch(line)
                 or INPUT_ERRORS.fullmatch(line)
+                or BUILD.fullmatch(line)
                 or OMITTED.fullmatch(line)
             ):
                 continue

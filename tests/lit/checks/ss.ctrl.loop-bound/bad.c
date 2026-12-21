@@ -8,3 +8,12 @@ static void leaves(void) {
     break;
   }
 }
+
+void delay_ms(int n);
+
+static void pause(int n) {
+  for (;;) {
+    delay_ms(n);
+    break;
+  }
+}

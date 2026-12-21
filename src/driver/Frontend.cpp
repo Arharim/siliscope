@@ -574,8 +574,11 @@ int runFrontend(const FrontendOptions &opt) {
   reporter.printSummary();
   llvm::outs() << "no-checker: " << countMissingCheckers(profile) << "\n";
 
-  if (parse_rc != 0) {
-    return parse_rc;
+  // 2 means the file was skipped: no compile command, so it was not analyzed.
+  // 1 means Clang reported an error while parsing. Those diagnostics stay on
+  // stderr and do not by themselves fail the run.
+  if (parse_rc == 2) {
+    return 2;
   }
   return reporter.failed() ? 1 : 0;
 }

@@ -89,9 +89,12 @@ Profiles: `embedded-c` (default), `embedded-cpp`, `strict`, `style`. A profile's
 
 `--list` prints every rule the profile turned on and whether a checker is
 linked. A normal run ends with `findings:` and `no-checker:`. Exit status
-follows findings and parse errors. `no-checker` is the catalog gap, not a
-defect in the source. `just test` builds once and checks that each `bad.c`
-emits its `[ss.*]` id. A file that fails to parse does not count as a hit.
+follows the findings that were printed, and a process finding that was not
+suppressed. Clang's own diagnostics are printed on stderr and do not by
+themselves fail the run. A file skipped because it has no compile command
+still fails. `no-checker` is the catalog gap, not a defect in the source.
+`just test` builds once and checks that each `bad.c` emits its `[ss.*]` id.
+A file that fails to parse does not count as a hit.
 
 `--suppress <file>` drops every finding in that file. `--suppress <rule>:<file>`
 drops one rule there. The path matches the diagnostic file in full, or as a
@@ -118,8 +121,8 @@ warning, an advisory, or a style note in any other file stays out. A process
 finding is the build policy: it stays in a full report, and `--errors` does
 not print it. The two flags combine. A finding left out by either flag is
 `omitted:`. The exit status follows the findings that were printed, and it
-also follows a process finding that was not suppressed. A parse error still
-fails the run.
+also follows a process finding that was not suppressed. A Clang diagnostic
+on stderr does not.
 
 Every run prints `inputs:`, `input-errors:`, and `build:` after `findings:`.
 `inputs:` is how many printed findings sit in the named sources.

@@ -757,6 +757,51 @@ class Runner:
                 f"rc={rc}\n{named}\n{err}",
             )
 
+            narrow = Path(tmp) / "narrow.cpp"
+            narrow.write_text(
+                "int main() { int n = 0; unsigned char x{n}; return x; }\n",
+                encoding="utf-8",
+            )
+            cpp = [
+                "--ruleset-dir",
+                "ruleset",
+                "--profile",
+                "embedded-cpp",
+                "--target",
+                "arm-none-eabi",
+            ]
+            rc, noisy, err = self.invoke([*cpp, str(narrow)])
+            rc_quiet, quiet, qerr = self.invoke(
+                [
+                    *cpp,
+                    "--suppress",
+                    f"ss.decl.const:{narrow.name}",
+                    "--suppress",
+                    f"ss.conv.no-silent-narrow:{narrow.name}",
+                    str(narrow),
+                ]
+            )
+            self.check(
+                "a Clang narrowing error does not fail a clean report",
+                rc != 0
+                and "[ss.conv.no-silent-narrow]" in noisy
+                and "error:" in err
+                and rc_quiet == 0
+                and findings_of(quiet) == 0
+                and "non-constant-expression cannot be narrowed" in qerr,
+                f"noisy rc={rc}\n{noisy}\n{err}\nquiet rc={rc_quiet}\n{quiet}\n{qerr}",
+            )
+
+            empty = Path(tmp) / "empty-db"
+            empty.mkdir()
+            (empty / "compile_commands.json").write_text("[]\n", encoding="utf-8")
+            rc, skipped, serr = self.invoke([*base, "-p", str(empty), str(narrow)])
+            self.check(
+                "a missing compile command still fails",
+                rc == 2 and findings_of(skipped) == 0 and "Compile command not found" in serr,
+                f"rc={rc}\n{skipped}\n{serr}",
+            )
+
             race_h = Path(tmp) / "race.h"
             race_c = Path(tmp) / "race.c"
             race_h.write_text(

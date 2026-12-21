@@ -8,10 +8,10 @@ whole diagnostic, so a moved column or a rewritten message shows up.
 
   python3 tools/diff_report.py previous.txt current.txt
 
-Summary lines (``findings:``, ``no-checker:``, ``suppressed:``, and
-``baseline-missing:``) are not themselves findings. ``findings:`` is checked
-against the parsed diagnostics. The exit status is 0 when both logs parse,
-including when the delta is not zero.
+Summary lines (``findings:``, ``inputs:``, ``input-errors:``, ``no-checker:``,
+``suppressed:``, ``omitted:``, and ``baseline-missing:``) are not themselves
+findings. ``findings:`` is checked against the parsed diagnostics. The exit
+status is 0 when both logs parse, including when the delta is not zero.
 """
 
 from __future__ import annotations
@@ -30,6 +30,9 @@ FINDINGS = re.compile(r"^findings: (\d+)\s*$")
 NO_CHECKER = re.compile(r"^no-checker: (\d+)\s*$")
 SUPPRESSED = re.compile(r"^suppressed: (\d+)\s*$")
 BASELINE_MISSING = re.compile(r"^baseline-missing: (\d+)\s*$")
+INPUTS = re.compile(r"^inputs: (\d+)\s*$")
+INPUT_ERRORS = re.compile(r"^input-errors: (\d+)\s*$")
+OMITTED = re.compile(r"^omitted: (\d+)\s*$")
 
 SAMPLES = 4
 TOP_FILES = 8
@@ -58,7 +61,13 @@ class Report:
             if missing:
                 self.no_checker = int(missing.group(1))
                 continue
-            if SUPPRESSED.fullmatch(line) or BASELINE_MISSING.fullmatch(line):
+            if (
+                SUPPRESSED.fullmatch(line)
+                or BASELINE_MISSING.fullmatch(line)
+                or INPUTS.fullmatch(line)
+                or INPUT_ERRORS.fullmatch(line)
+                or OMITTED.fullmatch(line)
+            ):
                 continue
             diag = DIAG.fullmatch(line)
             if not diag:

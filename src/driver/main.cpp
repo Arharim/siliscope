@@ -29,6 +29,8 @@ void print_usage(std::FILE *out) {
              "  --suppress <rule>:<dir>/\n"
              "                         drop one rule under that directory\n"
              "  --baseline <report>    drop findings already listed in a saved report\n"
+             "  --inputs               print findings only in the named sources\n"
+             "  --errors               print findings only at severity error\n"
              "  --list                 enabled rules, and which have a checker\n"
              "  --probe                print AST probe (functions, interrupt, packed)\n"
              "  --version              print version and frontend status\n"
@@ -75,6 +77,10 @@ int main(int argc, char **argv) {
         return 2;
       }
       fe.baseline = argv[++i];
+    } else if (std::strcmp(a, "--inputs") == 0) {
+      fe.inputs_only = true;
+    } else if (std::strcmp(a, "--errors") == 0) {
+      fe.errors_only = true;
     } else if (std::strcmp(a, "--probe") == 0) {
       fe.probe = true;
     } else if (std::strcmp(a, "--list") == 0) {

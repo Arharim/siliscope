@@ -108,6 +108,19 @@ for a baseline, `baseline-missing:`. The accepted set is those files,
 directories, and sites. The profile keeps every rule. Nothing is skipped
 because of a vendor name.
 
+`--inputs` prints a finding only when its file is a source named on the
+command line. An included header is not that file. `task.cpp` still does not
+match `can_task.cpp`. `--errors` prints a finding only when the catalog
+severity is `error`. A warning, an advisory, and a style note stay out. The
+two flags combine. A finding left out by either flag is `omitted:`. The exit
+status follows the findings that were printed. A parse error still fails the
+run.
+
+Every run prints `inputs:` and `input-errors:` after `findings:`. `inputs:`
+is how many printed findings sit in the named sources. `input-errors:` is how
+many of those have severity `error`. A header the command line did not name
+is not an input.
+
 `python3 tools/diff_report.py previous.txt current.txt` prints diagnostics
 that appeared or disappeared. Summary lines are not findings. The exit status
 is 0 when both logs parse.

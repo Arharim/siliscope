@@ -47,6 +47,12 @@ public:
   // A saved siliscope report. A finding already listed at the same file,
   // line, column, severity, message, and rule is not printed again.
   bool loadBaseline(const std::string &path, std::string &err);
+  // Sources named on the command line. A finding in one of these files is an
+  // input. An included header is not, including when the finding is an error.
+  void setInputs(const std::vector<std::string> &files);
+  // `--inputs` and `--errors` choose what is printed. They are not acceptance.
+  void limitToInputs(bool on);
+  void limitToErrors(bool on);
 
 private:
   struct SeenDiag {
@@ -76,12 +82,19 @@ private:
 
   bool drop(const SeenDiag &key, const char *severity);
   bool claimBaseline(const SeenDiag &key, const char *severity);
+  bool isInput(const std::string &file) const;
 
   const Profile *profile;
   unsigned findings = 0;
   unsigned suppressed = 0;
+  unsigned omitted = 0;
+  unsigned input_findings = 0;
+  unsigned input_errors = 0;
   bool filter_active = false;
   bool baseline_active = false;
+  bool only_inputs = false;
+  bool only_errors = false;
+  std::vector<std::string> inputs;
   std::vector<SuppressSpec> suppress;
   std::vector<BaselineEntry> baseline;
   // line, column, severity, message, and rule. The file is matched after.

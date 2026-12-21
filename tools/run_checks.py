@@ -668,12 +668,14 @@ class Runner:
             left = Path(tmp) / "left.txt"
             right = Path(tmp) / "right.txt"
             left.write_text(
-                "findings: 0\nsuppressed: 2\nbaseline-missing: 1\nno-checker: 7\n",
+                "findings: 0\ninputs: 0\ninput-errors: 0\n"
+                "suppressed: 2\nomitted: 3\nbaseline-missing: 1\nno-checker: 7\n",
                 encoding="utf-8",
             )
             right.write_text(
                 "foo.c:1:1: warning: do not use goto [ss.ctrl.no-goto]\n"
-                "findings: 1\nsuppressed: 0\nbaseline-missing: 0\nno-checker: 7\n",
+                "findings: 1\ninputs: 1\ninput-errors: 0\n"
+                "suppressed: 0\nomitted: 4\nbaseline-missing: 0\nno-checker: 7\n",
                 encoding="utf-8",
             )
             proc = subprocess.run(
@@ -686,6 +688,55 @@ class Runner:
                 "diff_report accepts suppressed summary lines",
                 proc.returncode == 0 and "added: 1" in proc.stdout and "unrecognized" not in proc.stderr,
                 f"rc={proc.returncode}\n{proc.stdout}\n{proc.stderr}",
+            )
+
+            error_lines = sum(1 for ln in out.splitlines() if ": error: " in ln)
+            self.check(
+                "a named source counts as an input",
+                field(out, "inputs") == saved_findings and field(out, "input-errors") == error_lines,
+                f"inputs={field(out, 'inputs')} errors={error_lines}\n{out}",
+            )
+            rc, errs, err = self.invoke([*base, "--errors", goto])
+            self.check(
+                "errors hides a warning",
+                rc == 0
+                and findings_of(errs) == error_lines
+                and "[ss.ctrl.no-goto]" not in errs
+                and field(errs, "omitted") == saved_findings - error_lines
+                and field(errs, "input-errors") == error_lines,
+                f"rc={rc}\n{errs}\n{err}",
+            )
+
+            hop_h = Path(tmp) / "hop.h"
+            hop_c = Path(tmp) / "main.c"
+            hop_h.write_text("int hop(int n) {\n  if (n) {\n    return n;\n  }\n}\n", encoding="utf-8")
+            hop_c.write_text('#include "hop.h"\nint main(void) { return hop(1); }\n', encoding="utf-8")
+            rc, full, err = self.invoke([*base, str(hop_c)])
+            rc_in, only, in_err = self.invoke([*base, "--inputs", str(hop_c)])
+            rc_both, both_named, both_err = self.invoke([*base, "--inputs", str(hop_c), str(hop_h)])
+            rc_err, header_err, herr = self.invoke([*base, "--errors", str(hop_c)])
+            self.check(
+                "an included header is not an input",
+                rc != 0
+                and "hop.h:" in full
+                and "[ss.fn.return-all-paths]" in full
+                and field(full, "input-errors") == 0
+                and field(full, "inputs") == 0
+                and rc_in == 0
+                and findings_of(only) == 0
+                and "hop.h:" not in only
+                and field(only, "omitted") == findings_of(full)
+                and rc_both != 0
+                and "[ss.fn.return-all-paths]" in both_named
+                and field(both_named, "input-errors") == 1
+                and rc_err != 0
+                and "[ss.fn.return-all-paths]" in header_err
+                and field(header_err, "inputs") == 0
+                and field(header_err, "input-errors") == 0,
+                f"full rc={rc}\n{full}\n{err}\n"
+                f"inputs rc={rc_in}\n{only}\n{in_err}\n"
+                f"both rc={rc_both}\n{both_named}\n{both_err}\n"
+                f"errors rc={rc_err}\n{header_err}\n{herr}",
             )
 
 

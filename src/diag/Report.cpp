@@ -146,8 +146,13 @@ bool parseNumber(const std::string &text, unsigned &out, bool allowZero) {
 }
 
 bool summaryLine(llvm::StringRef line) {
-  static const llvm::StringRef kKeys[] = {
-      "findings: ", "no-checker: ", "suppressed: ", "baseline-missing: "};
+  static const llvm::StringRef kKeys[] = {"findings: ",
+                                          "no-checker: ",
+                                          "suppressed: ",
+                                          "baseline-missing: ",
+                                          "inputs: ",
+                                          "input-errors: ",
+                                          "omitted: "};
   for (const llvm::StringRef key : kKeys) {
     if (!line.starts_with(key)) {
       continue;
@@ -327,6 +332,32 @@ bool Reporter::addSuppress(const std::string &text, std::string &err) {
   return true;
 }
 
+void Reporter::setInputs(const std::vector<std::string> &files) {
+  inputs.clear();
+  inputs.reserve(files.size());
+  for (const std::string &file : files) {
+    inputs.push_back(normPath(file));
+  }
+}
+
+void Reporter::limitToInputs(bool on) {
+  only_inputs = on;
+}
+
+void Reporter::limitToErrors(bool on) {
+  only_errors = on;
+}
+
+bool Reporter::isInput(const std::string &file) const {
+  const std::string path = normPath(file);
+  for (const std::string &input : inputs) {
+    if (sameFile(path, input)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool Reporter::loadBaseline(const std::string &path, std::string &err) {
   std::ifstream in(path);
   if (!in) {
@@ -435,7 +466,22 @@ void Reporter::emitSite(const DiagSite &site, const char *id, const char *msg) {
     ++suppressed;
     return;
   }
+  // A named source is the project file for this run. Severity `error` is the
+  // catalog's error. `--inputs` and `--errors` only choose the printed view,
+  // so a finding they leave out is `omitted`, not `suppressed`.
+  const bool named = isInput(key.file);
+  const bool error = severity != nullptr && llvm::StringRef(severity) == "error";
+  if ((only_inputs && !named) || (only_errors && !error)) {
+    ++omitted;
+    return;
+  }
   ++findings;
+  if (named) {
+    ++input_findings;
+    if (error) {
+      ++input_errors;
+    }
+  }
   llvm::outs() << site.file << ":" << site.line << ":" << site.col << ": " << severity << ": "
                << msg << " [" << id << "]\n";
 }
@@ -453,8 +499,13 @@ void Reporter::emit(const clang::SourceManager &sm,
 
 void Reporter::printSummary() const {
   llvm::outs() << "findings: " << findings << "\n";
+  llvm::outs() << "inputs: " << input_findings << "\n";
+  llvm::outs() << "input-errors: " << input_errors << "\n";
   if (filter_active) {
     llvm::outs() << "suppressed: " << suppressed << "\n";
+  }
+  if (only_inputs || only_errors) {
+    llvm::outs() << "omitted: " << omitted << "\n";
   }
   if (baseline_active) {
     unsigned missing = 0;

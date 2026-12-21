@@ -473,6 +473,9 @@ int runFrontend(const FrontendOptions &opt) {
     llvm::errs() << "error: " << err << "\n";
     return 2;
   }
+  reporter.setInputs(opt.sources);
+  reporter.limitToInputs(opt.inputs_only);
+  reporter.limitToErrors(opt.errors_only);
 
   if (opt.list) {
     return printRuleList(profile);

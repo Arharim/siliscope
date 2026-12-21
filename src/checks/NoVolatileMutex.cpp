@@ -26,7 +26,6 @@ using clang::ast_matchers::unless;
 namespace {
 
 constexpr const char *kId = "ss.conc.no-volatile-mutex";
-constexpr const char *kMsg = "volatile does not make this read-modify-write atomic";
 
 bool allowed(const FunctionDecl *fn, Reporter &reporter) {
   if (!fn || !fn->getDeclName().isIdentifier()) {
@@ -83,17 +82,32 @@ bool mentions(const Expr *expr, const VarDecl *var) {
   return walk.found;
 }
 
+struct Hit {
+  clang::SourceLocation where;
+  std::string name;
+};
+
 class FindRmw : public clang::RecursiveASTVisitor<FindRmw> {
 public:
-  std::vector<clang::SourceLocation> at;
+  std::vector<Hit> hits;
+
+  void note(const VarDecl *var, clang::SourceLocation where) {
+    if (!var) {
+      return;
+    }
+    Hit hit;
+    hit.where = where;
+    if (var->getDeclName().isIdentifier()) {
+      hit.name = var->getName().str();
+    }
+    hits.push_back(std::move(hit));
+  }
 
   bool VisitUnaryOperator(UnaryOperator *op) {
     if (!op || !op->isIncrementDecrementOp()) {
       return true;
     }
-    if (volatileScalar(op->getSubExpr())) {
-      at.push_back(op->getExprLoc());
-    }
+    note(volatileScalar(op->getSubExpr()), op->getExprLoc());
     return true;
   }
 
@@ -106,7 +120,7 @@ public:
       return true;
     }
     if (op->isCompoundAssignmentOp() || mentions(op->getRHS(), var)) {
-      at.push_back(op->getExprLoc());
+      note(var, op->getExprLoc());
     }
     return true;
   }
@@ -126,7 +140,13 @@ void NoVolatileMutexCheck::run(const clang::ast_matchers::MatchFinder::MatchResu
   }
   FindRmw walk;
   walk.TraverseStmt(fn->getBody());
-  for (clang::SourceLocation at : walk.at) {
-    reporter.emit(*result.SourceManager, at, kId, kMsg);
+  for (const Hit &hit : walk.hits) {
+    std::string msg = "volatile does not make this read-modify-write";
+    if (!hit.name.empty()) {
+      msg += " of ";
+      msg += hit.name;
+    }
+    msg += " atomic";
+    reporter.emit(*result.SourceManager, hit.where, kId, msg.c_str());
   }
 }

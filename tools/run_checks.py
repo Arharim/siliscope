@@ -749,6 +749,13 @@ class Runner:
                 and "loop has no iteration cap [ss.ctrl.loop-bound]" in loops,
                 f"rc={rc}\n{loops}\n{err}",
             )
+            rmw = "tests/lit/checks/ss.conc.no-volatile-mutex/bad.c"
+            rc, named, err = self.invoke([*base, rmw])
+            self.check(
+                "a volatile read-modify-write names the object",
+                rc != 0 and "read-modify-write of drops" in named,
+                f"rc={rc}\n{named}\n{err}",
+            )
 
             race_h = Path(tmp) / "race.h"
             race_c = Path(tmp) / "race.c"

@@ -3,9 +3,11 @@
 Static checker for C/C++ firmware (bare-metal / small RTOS). Clang LibTooling
 frontend, own rule ids (`ss.<topic>.<name>`). Catalog: [`ruleset/`](ruleset/).
 
-**0.2.0** – working analyzer, not a complete catalog. 191 checkers are wired.
+**0.3.0** – working analyzer, not a complete catalog. 191 checkers are wired.
 The YAML catalog lists 192 rules. `--list` is the live count for a profile.
-Not a MISRA/CERT clone and not a certified tool.
+`--inputs --errors` prints code errors in the named sources and review notes
+in those files. Build-policy findings are counted in `build:` and stay out of
+that list. Not a MISRA/CERT clone and not a certified tool.
 
 ## Tree
 
@@ -139,7 +141,7 @@ just fmt
 the include path and `-xc` for `.c` files. The compiler and system includes
 belong in the user clangd config.
 
-## What 0.2.0 actually runs
+## What 0.3.0 actually runs
 
 On the default `embedded-c` profile, 149 rules are on and 149 have a checker.
 `embedded-cpp` is 157 on, 157 with a checker. `strict` is 176 / 176. `style`
@@ -350,8 +352,8 @@ Live checkers (see `src/catalog/Registry.cpp` and `just test`):
   `*_task` / `*_thread` and read from another of those is a shared object
   without a synchronization story. A comment on its declaration that names a
   critical section, queue, mutex, lock, or atomic keeps it. `volatile` is not
-  a lock: a read-modify-write of a volatile scalar, or a test followed by
-  storing 1, is the hint. A vector table with a null slot needs a default
+  a lock: a read-modify-write of a volatile scalar names that object, and a
+  test followed by storing 1 is the hint. A vector table with a null slot needs a default
   handler. An interrupt handler does not block, allocate, or loop forever;
   `*FromISR` stays. A function declared in a project header rejects a null
   pointer it dereferences and checks an integer it uses as an index. A
